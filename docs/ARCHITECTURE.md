@@ -38,22 +38,22 @@ flowchart TD
 
 Aturan yang dijaga:
 
-1. **Inti tidak mengimpor ROS maupun GUI.** `preprocessing`, `segmentation`, `detection`,
+1. Inti tidak mengimpor ROS maupun GUI. `preprocessing`, `segmentation`, `detection`,
    `tracking`, `geometry`, `priority`, `distance`, `transform` hanya bergantung pada
-   `numpy`, `cv2`, `models`, `config`, `constants`. Karena itu inti dapat diuji tanpa
+   `numpy`, `cv2`, `models`, `config`, `constants`, sehingga semuanya dapat diuji tanpa
    kamera dan tanpa ROS.
-2. **Hanya `pipeline.py` yang menggabungkan.** Mode mandiri dan node ROS 2 memakai
+2. Hanya `pipeline.py` yang menggabungkan. Mode mandiri dan node ROS 2 memakai
    `VisionPipeline` yang sama; tidak ada logika deteksi yang disalin ke node.
-3. **`ros_node.py` bersifat daun.** Tidak ada modul lain yang mengimpornya (selain
-   `setup.py` untuk entry point).
-4. **Persepsi tidak menggerakkan robot.** Tidak ada `cmd_vel`, tidak ada kinematika swerve,
-   tidak ada driver motor di paket ini.
+3. `ros_node.py` bersifat daun. Tidak ada modul lain yang mengimpornya, selain `setup.py`
+   untuk entry point.
+4. Persepsi tidak menggerakkan robot. Tidak ada `cmd_vel`, kinematika swerve, atau driver
+   motor di paket ini.
 
 ## Peta modul
 
 | Modul | Tanggung jawab | Bergantung pada |
 |---|---|---|
-| `constants.py` | konstanta bawaan v53, ukuran frame, nama berkas config, poligon lapangan default | — |
+| `constants.py` | konstanta bawaan v53, ukuran frame, nama berkas config, poligon lapangan default | tidak ada |
 | `config.py` | `YellowFieldConfigManager`: muat/simpan HSV, `roi_points`, `swap_rb`; menulis ulang JSON saat keluar | `constants` |
 | `models.py` | `DetectedObject`, `DetectionStats` (dataclass) | numpy |
 | `camera.py` | `ThreadedCameraStream`: picamera2/V4L2 di thread terpisah, mode simulasi, reconnect, `read_latest()`, `is_healthy` | cv2, constants |
@@ -83,59 +83,65 @@ Aturan yang dijaga:
 7. `distance.DistanceEstimator.estimate` per objek (bila diaktifkan) → `VisionResult.distances`.
 8. `transform` (bila dikonfigurasi) mengubah `ground_px` → lantai (m) → `base_link`.
 9. `VisionResult` dikembalikan: `objects`, `stats`, `active_target`, `fps`, `camera_ok`, `distances`,
-   `mask`/`debug_frame` (opsional — tidak dibuat di mode ROS kecuali diminta, agar tidak menyalin memori).
+   `mask`/`debug_frame` (opsional, tidak dibuat di mode ROS kecuali diminta, agar tidak menyalin memori).
 
 ## Kontrak data
 
-- `DetectedObject` (`models.py`) — identitas (`obj_id`, `track_id`), status (`is_inside_field`,
-  `is_stacked`, `label_status`), kualitas (`confidence_pct`, `shape_score_pct`, `color_score_pct`,
-  `field_contact_pct`), geometri (`bbox`, `center_px`, `ground_px`, `rot_box_pts`, `size_ratio_to_std`),
-  urutan ambil (`priority_id`, `pickup_order`, `pickup_priority_label`), peran tumpukan
-  (`stack_role`, `base_ground_y`, `is_tower`, `tower_desc`).
-- `DistanceResult` — `krai_type`, `object_width_cm`, `front_cm`, `front_m`, `center_cm`, `center_3d_cm`, `angle_deg`, `zone`.
-- `VisionResult` — agregat per frame (lihat alur langkah 9).
-- Keluaran ROS 2 memakai pesan standar, bukan pesan kustom; pemetaan field ada di README.
+`DetectedObject` (`models.py`) membawa identitas (`obj_id`, `track_id`), status
+(`is_inside_field`, `is_stacked`, `label_status`), kualitas (`confidence_pct`,
+`shape_score_pct`, `color_score_pct`, `field_contact_pct`), geometri (`bbox`, `center_px`,
+`ground_px`, `rot_box_pts`, `size_ratio_to_std`), urutan ambil (`priority_id`,
+`pickup_order`, `pickup_priority_label`), dan peran tumpukan (`stack_role`, `base_ground_y`,
+`is_tower`, `tower_desc`).
+
+`DistanceResult` berisi `krai_type`, `object_width_cm`, `front_cm`, `front_m`, `center_cm`,
+`center_3d_cm`, `angle_deg`, `zone`. `VisionResult` adalah agregat per frame (lihat alur
+langkah 9). Keluaran ROS 2 memakai pesan standar, bukan pesan kustom; pemetaan field ada di
+README.
 
 ## Model thread dan penanganan kesalahan
 
-- **Satu thread kamera** (`ThreadedCameraStream._update_loop`) melakukan `read()`/capture
-  yang blocking, menyimpan *frame terbaru*; `read_latest()` hanya menyalin di bawah lock.
-  Node ROS 2 karena itu tidak pernah menunggu perangkat di dalam callback.
-- **Satu timer** di node (`_on_timer`) memanggil `pipeline.step()`; tidak ada subscription
-  dan tidak ada pekerjaan berat di callback lain → callback tidak memblokir.
-- **Kamera putus**: thread mencoba ulang setiap `reconnect_after_s` dan menambah
-  `reconnect_count`; `is_healthy` menjadi `False` bila usia frame melewati ambang itu.
-  Node menahan publikasi citra dan menulis status `CAMERA_STALE` — bukan crash.
-- **Kegagalan tak terduga** ditangkap di `_on_timer`: logger mencatat, status `ERROR`
-  diterbitkan, loop tetap hidup (tidak mematikan node).
-- **Shutdown bersih**: `VisionNode.shutdown()` melepas timer, `pipeline.close()` melepas
-  kamera, `MultiThreadedExecutor.shutdown()`, lalu `destroy_node()`.
-- **Degradasi jujur**: `vision_msgs` tidak ada → topik deteksi dilewati; `fx/fy` nol →
-  `camera_info` tidak dibuat; kalibrasi lantai kosong → `target_point`/`target_pose` dilewati.
+Akuisisi kamera berjalan di satu thread (`ThreadedCameraStream._update_loop`) yang
+melakukan `read()`/capture blocking lalu menyimpan frame terbaru; `read_latest()` hanya
+menyalin di bawah lock. Node ROS 2 karena itu tidak pernah menunggu perangkat di dalam
+callback. Satu timer di node (`_on_timer`) memanggil `pipeline.step()`, dan tidak ada
+subscription maupun pekerjaan berat di callback lain.
+
+Bila kamera putus, thread mencoba ulang setiap `reconnect_after_s` dan menambah
+`reconnect_count`; `is_healthy` menjadi `False` saat usia frame melewati ambang itu. Node
+menahan publikasi citra dan menulis status `CAMERA_STALE` alih-alih berhenti. Kegagalan
+tak terduga ditangkap di `_on_timer`: logger mencatat, status `ERROR` diterbitkan, loop
+tetap hidup. Saat shutdown, `VisionNode.shutdown()` melepas timer, `pipeline.close()`
+melepas kamera, `MultiThreadedExecutor.shutdown()` dijalankan, lalu `destroy_node()`.
+
+Sistem menurunkan kemampuan secara eksplisit: `vision_msgs` tidak ada membuat topik
+deteksi dilewati; `fx/fy` nol membuat `camera_info` tidak dibuat; kalibrasi lantai kosong
+membuat `target_point`/`target_pose` dilewati.
 
 ## Keputusan desain
 
 | Keputusan | Alasan |
 |---|---|
 | Port verbatim dari v27/v53, bukan tulis ulang | Paritas perilaku dapat dibuktikan lewat golden-master; menulis ulang berisiko mengubah tuning lapangan yang sudah terbukti. |
-| Golden-master dibekukan **sebelum** memecah kode | Satu-satunya cara membuktikan refactor tidak mengubah hasil deteksi. |
-| `config_lapangan_noir.json` jadi *package data* (bukan `share/`) | `CONFIG_FILENAME` meresolusi relatif terhadap modul; satu salinan kanonik, aman dari direktori kerja mana pun. |
-| `config/vision_params.yaml` dibangkitkan dari `declare_parameter` | Mustahil melenceng dari kode; YAML berisi tepat parameter yang dideklarasikan. |
-| YAML ketiga jenis QoS berbeda | Citra = sensor data (BEST_EFFORT); deteksi = RELIABLE depth 10; status = TRANSIENT_LOCAL agar pembaca yang baru mulai langsung menerima status terakhir. |
+| Golden-master dibekukan lebih dulu, sebelum kode dipecah | Membekukan keluaran lebih dulu membuat paritas dapat diuji mesin. |
+| `config_lapangan_noir.json` jadi *package data* (bukan `share/`) | `CONFIG_FILENAME` meresolusi relatif terhadap modul, sehingga satu salinan kanonik aman dari direktori kerja mana pun. |
+| `config/vision_params.yaml` dibangkitkan dari `declare_parameter` | YAML berisi tepat parameter yang dideklarasikan, jadi tidak dapat melenceng dari kode. |
+| Tiga jenis QoS berbeda per topik | Citra = sensor data (BEST_EFFORT); deteksi = RELIABLE depth 10; status = TRANSIENT_LOCAL agar pembaca yang baru mulai langsung menerima status terakhir. |
 | `VisionPipeline` dipakai dua mode | Menghilangkan duplikasi algoritma antara mode mandiri dan mode ROS. |
 | Nama/istilah Indonesia dipertahankan | Konsisten dengan operator dan skrip asal; istilah ROS 2 tetap bahasa Inggris standar. |
-| Eksperimen dipindah ke `legacy/`, bukan dihapus | Nol risiko kehilangan riwayat; akar tetap bersih. |
+| Eksperimen dipindah ke `legacy/`, bukan dihapus | Riwayat tidak hilang, akar repo tetap bersih. |
 
 ## Titik ekstensi
 
-- **Menambah warna/kelas**: tambahkan rentang HSV di `config_lapangan_noir.json` dan
-  cabang di `segmentation.py`/`detection.py`.
-- **Menambah konsumen ROS 2**: berlangganan `vision/detections` dan `vision/target_pose`;
-  tidak perlu mengubah paket ini.
-- **TF dinamis**: ganti pemanggilan `CameraMount.field_to_base_link` di node dengan lookup
-  TF `base_link`→`camera`, lalu pakai `GroundPlaneProjector` untuk lantai.
-- **Kamera kedua**: buat instance `ThreadedCameraStream` + `VisionPipeline` sendiri (jangan
-  bergantung pada `tracking._GLOBAL_STACK_STABILIZER`).
+Untuk menambah warna atau kelas, tambahkan rentang HSV di `config_lapangan_noir.json` dan
+cabang di `segmentation.py`/`detection.py`. Konsumen ROS 2 baru cukup berlangganan
+`vision/detections` dan `vision/target_pose` tanpa mengubah paket ini.
+
+Untuk TF dinamis, ganti pemanggilan `CameraMount.field_to_base_link` di node dengan lookup
+TF `base_link`→`camera`, lalu pakai `GroundPlaneProjector` untuk lantai.
+
+Untuk kamera kedua, buat instance `ThreadedCameraStream` + `VisionPipeline` sendiri; jangan
+bergantung pada `tracking._GLOBAL_STACK_STABILIZER`.
 
 ## Utang teknis yang disadari
 
