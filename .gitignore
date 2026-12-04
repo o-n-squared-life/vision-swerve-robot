@@ -1,0 +1,14 @@
+# Virtualenv lokal
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ROS 2 / colcon
+build/
+install/
+log/
+

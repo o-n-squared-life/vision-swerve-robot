@@ -1,0 +1,1179 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+================================================================================
+SISTEM VISI KOMPUTER KRAI 2027 - RASPBERRY PI 3 & KAMERA NoIR V2 (VERSI v22)
+DETEKSI KOTAK MERAH & BIRU + 2 KOTAK BERTUMPUK DI ATAS LAPANGAN KUNING
+================================================================================
+Fitur Utama Versi v22:
+1. Deteksi 2 Kotak Bertumpuk di Atas Lapangan Kuning Sebagai `TARGET`:
+   - Mendukung tumpukan 2 kotak beda warna (Biru di atas Merah atau Merah di atas
+     Biru) maupun 2 kotak sewarna yang ditumpuk vertikal di atas lapangan kuning.
+   - Menggunakan Verifikasi Fisik 5-Lapis (`_resolve_stacked_targets_yellow_field`):
+     * Kotak bawah harus terverifikasi menyentuh lantai lapangan kuning
+       (`contact_pct >= lap_min_pct` -> `TARGET`).
+     * Bagian bawah kotak atas (`u_bot`) harus menempel langsung pada bagian atas
+       kotak bawah (`ly`) dengan celah ketat (`-14 px <= ly - u_bot <= 22 px`).
+     * Sumbu tengah horizontal sejajar (`|ucx - lcx| <= 0.32 * lebar`,
+       `overlap_ratio >= 0.65`).
+     * Rasio lebar & tinggi perspektif 3D konsisten (`0.75 <= uw/lw <= 1.26`,
+       `0.60 <= uh/lh <= 1.35`).
+     * Bebas celah latar di antara kedua kotak (`seam_fill >= 0.45`).
+   - Dengan verifikasi 5-lapis ini, 2 kotak yang benar-benar ditumpuk di atas
+     lapangan kuning keduanya terbaca sebagai `TARGET` (dan keduanya digambar
+     putih pada jendela masking `"Pengaturan lapangan"`), sedangkan kotak yang
+     berada di luar lapangan di belakang kotak depan (seperti pada Video 00:27)
+     tetap akurat terbaca sebagai `NON TARGET` (`luar lapangan (0%)`)!
+2. 6 Trackbar Biru & Merah pada Jendela Utama `"Deteksi Merah/Biru + LAPANGAN"`:
+   - `Biru H`, `Biru lebar`, `Biru S min`, `Merah H`, `Merah lebar`, `Merah S min`.
+3. 6 Trackbar Lapangan Kuning pada Jendela Masking `"Pengaturan lapangan"`:
+   - `Kuning H`, `Kuning lebar`, `Kuning S min`, `Kuning V min`, `lap min %`, `pita lantai %`.
+4. Anti-Freeze & Anti-Lag Multithreading (`ThreadedCameraStream`).
+================================================================================
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import threading
+import time
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+import cv2
+import numpy as np
+
+try:
+    from picamera2 import Picamera2
+    PICAMERA2_AVAILABLE = True
+except ImportError:
+    PICAMERA2_AVAILABLE = False
+
+
+# ==============================================================================
+# 1. KONFIGURASI STANDAR KAMERA & PARAMETER HSV LAPANGAN KUNING (v22)
+# ==============================================================================
+FRAME_WIDTH = 640
+FRAME_HEIGHT = 480
+PROC_SCALE = 0.5  # Pemrosesan cepat di 320x240 agar Raspi 3 bebas lag/freeze
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_FILENAME = os.path.join(SCRIPT_DIR, "config_lapangan_noir.json")
+CONFIG_VERSION = "v22_yellow_field_with_stacked_targets"
+
+# Parameter Default Sesuai Trackbar pada Video Referensi Anda:
+DEFAULT_FIELD_PARAMS: Dict[str, int] = {
+    # Lantai Lapangan Kuning (Jendela "Pengaturan lapangan")
+    "kuning_h": 31,          # Kuning H (031/179)
+    "kuning_lebar": 12,      # Kuning lebar (12/40) -> Hue 19..43
+    "kuning_s_min": 50,      # Kuning S min (050/255)
+    "kuning_v_min": 87,      # Kuning V min (087/255)
+    "lap_min_pct": 34,       # lap min % (034/100)
+    "pita_lantai_pct": 30,   # pita lantai % (030/100)
+    # Kotak Biru (Jendela "Deteksi Merah/Biru + LAPANGAN")
+    "biru_h": 115,           # Biru H (115/179)
+    "biru_lebar": 12,        # Biru lebar (12/40) -> Hue 103..127
+    "biru_s_min": 155,       # Biru S min (155/255)
+    "biru_v_min": 50,
+    # Kotak Merah (Jendela "Deteksi Merah/Biru + LAPANGAN")
+    "merah_h": 170,          # Merah H (170/179, otomatis wrap-around ke 0..10)
+    "merah_lebar": 18,       # Merah lebar (18/40) -> Hue 152..179 & 0..10
+    "merah_s_min": 135,      # Merah S min (135/255)
+    "merah_v_min": 50,
+}
+
+BASE_MIN_CONTOUR_AREA = 2200
+MIN_SOLIDITY = 0.58
+MIN_RECTANGULARITY = 0.52
+MIN_SQUARE_ASPECT = 0.32
+
+
+@dataclass
+class DetectedObject:
+    """Struktur data hasil deteksi objek kotak beserta status dan keyakinan kamera."""
+    obj_id: int
+    color_name: str          # "BIRU" atau "MERAH"
+    is_inside_field: bool    # True = TARGET (di dalam lapangan kuning / bertumpuk di atas Target), False = NON TARGET
+    is_stacked: bool         # True = Objek berada di tumpukan atas pada kotak TARGET di lapangan kuning
+    label_status: str        # "TARGET" atau "NON TARGET"
+    field_contact_pct: float # Persentase kontak pita lantai kuning (0.0 - 100.0%)
+    confidence_pct: float    # Persentase keyakinan kamera terhadap objek (0.0 - 99.9%)
+    confidence_desc: str     # "Yakin Target: XX.X%" atau "Yakin Non Target: XX.X%"
+    shape_score_pct: float   # Skor kemiripan bentuk persegi/kubus (%)
+    color_score_pct: float   # Skor kemurnian warna HSV (%)
+    bbox: Tuple[int, int, int, int]
+    rot_box_pts: np.ndarray
+    center_px: Tuple[int, int]
+    ground_px: Tuple[int, int]
+    approx_pts: np.ndarray
+
+
+@dataclass
+class DetectionStats:
+    """Statistik deteksi per frame untuk ditampilkan pada HUD seperti pada video."""
+    merah_warna: int = 0
+    merah_bentuk: int = 0
+    merah_target: int = 0
+    merah_luar: int = 0
+    biru_warna: int = 0
+    biru_bentuk: int = 0
+    biru_target: int = 0
+    biru_luar: int = 0
+    kuning_frame_pct: float = 0.0
+
+
+class YellowFieldConfigManager:
+    """
+    Pengelola Parameter HSV Lapangan Kuning, Kotak Biru, dan Kotak Merah.
+    Menyimpan dan memuat pengaturan secara otomatis dari `config_lapangan_noir.json`.
+    """
+
+    def __init__(self, config_path: str = CONFIG_FILENAME):
+        self.config_path = config_path
+        self.params: Dict[str, int] = dict(DEFAULT_FIELD_PARAMS)
+        self.swap_rb: bool = False
+        self.load_config()
+
+    def save_config(self) -> None:
+        data = {
+            "version": CONFIG_VERSION,
+            "swap_rb": self.swap_rb,
+            "params": self.params,
+        }
+        try:
+            with open(self.config_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+        except OSError as e:
+            print(f"[PERINGATAN] Gagal menyimpan konfigurasi: {e}")
+
+    def load_config(self) -> None:
+        if not os.path.exists(self.config_path):
+            self.save_config()
+            return
+        try:
+            with open(self.config_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.swap_rb = bool(data.get("swap_rb", self.swap_rb))
+            saved_p = data.get("params", {})
+            if isinstance(saved_p, dict):
+                for k in self.params:
+                    if k in saved_p:
+                        self.params[k] = int(saved_p[k])
+            if data.get("version") != CONFIG_VERSION:
+                print("[INFO] Memperbarui konfigurasi ke versi v22 (Deteksi 2 Box Tumpuk di Lapangan Kuning)...")
+                self.save_config()
+                return
+            print(f"[INFO] Konfigurasi Lapangan Kuning & HSV (v22) dimuat dari {self.config_path}")
+        except (OSError, ValueError, json.JSONDecodeError) as e:
+            print(f"[PERINGATAN] Gagal membaca {self.config_path}, memakai default v22: {e}")
+
+    def reset_default(self) -> None:
+        self.params = dict(DEFAULT_FIELD_PARAMS)
+        self.save_config()
+        print("[INFO] Parameter HSV Biru, Merah, dan Lapangan Kuning di-reset ke standar v22.")
+
+    def calibrate_from_center_roi(self, frame_bgr: np.ndarray, target_key: str) -> None:
+        h_f, w_f = frame_bgr.shape[:2]
+        box_half = 42
+        cy, cx = h_f // 2 + 10, w_f // 2
+        patch = frame_bgr[max(0, cy - box_half):min(h_f, cy + box_half),
+                          max(0, cx - box_half):min(w_f, cx + box_half)]
+        if patch.size == 0:
+            return
+        hsv_p = cv2.cvtColor(cv2.GaussianBlur(patch, (5, 5), 0), cv2.COLOR_BGR2HSV)
+        h_med = int(np.median(hsv_p[:, :, 0]))
+        s_med = int(np.percentile(hsv_p[:, :, 1], 25))
+        v_med = int(np.percentile(hsv_p[:, :, 2], 20))
+
+        if target_key == "biru":
+            self.params["biru_h"] = h_med
+            self.params["biru_s_min"] = int(np.clip(s_med - 25, 60, 210))
+            self.params["biru_v_min"] = int(np.clip(v_med - 30, 35, 180))
+            print(f"[KALIBRASI 1=BIRU] Biru H={h_med}, lebar={self.params['biru_lebar']}, S_min={self.params['biru_s_min']}")
+        elif target_key == "merah":
+            self.params["merah_h"] = h_med
+            self.params["merah_s_min"] = int(np.clip(s_med - 25, 60, 210))
+            self.params["merah_v_min"] = int(np.clip(v_med - 30, 35, 180))
+            print(f"[KALIBRASI 2=MERAH] Merah H={h_med}, lebar={self.params['merah_lebar']}, S_min={self.params['merah_s_min']}")
+        elif target_key == "kuning":
+            self.params["kuning_h"] = h_med
+            self.params["kuning_s_min"] = int(np.clip(s_med - 20, 25, 180))
+            self.params["kuning_v_min"] = int(np.clip(v_med - 25, 45, 200))
+            print(f"[KALIBRASI 3=KUNING] Kuning H={h_med}, lebar={self.params['kuning_lebar']}, S_min={self.params['kuning_s_min']}")
+        self.save_config()
+
+
+class DualWindowUIController:
+    """
+    Pengelola 2 Jendela OpenCV Simetris (Masing-Masing 6 Trackbar):
+    1. Jendela Kiri  : `"Pengaturan lapangan"`
+       - Masking Hitam-Putih (`putih = lantai lapangan + kotak yang ada di dalamnya`)
+       - 6 Trackbar: `Kuning H`, `Kuning lebar`, `Kuning S min`, `Kuning V min`, `lap min %`, `pita lantai %`
+    2. Jendela Kanan : `"Deteksi Merah/Biru + LAPANGAN"`
+       - Kamera Utama + HUD + Persentase Keyakinan Kamera
+       - 6 Trackbar: `Biru H`, `Biru lebar`, `Biru S min`, `Merah H`, `Merah lebar`, `Merah S min`
+    """
+
+    MAIN_WINDOW = "Deteksi Merah/Biru + LAPANGAN"
+    MASK_WINDOW = "Pengaturan lapangan"
+
+    def __init__(self, cfg: YellowFieldConfigManager, headless: bool = False):
+        self.cfg = cfg
+        self.headless = headless
+        if not self.headless:
+            self._init_windows()
+
+    def _init_windows(self) -> None:
+        noop = lambda _x: None
+        p = self.cfg.params
+
+        cv2.namedWindow(self.MASK_WINDOW, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(self.MASK_WINDOW, 420, 560)
+        cv2.createTrackbar("Kuning H", self.MASK_WINDOW, p["kuning_h"], 179, noop)
+        cv2.createTrackbar("Kuning lebar", self.MASK_WINDOW, p["kuning_lebar"], 40, noop)
+        cv2.createTrackbar("Kuning S min", self.MASK_WINDOW, p["kuning_s_min"], 255, noop)
+        cv2.createTrackbar("Kuning V min", self.MASK_WINDOW, p["kuning_v_min"], 255, noop)
+        cv2.createTrackbar("lap min %", self.MASK_WINDOW, p["lap_min_pct"], 100, noop)
+        cv2.createTrackbar("pita lantai %", self.MASK_WINDOW, p["pita_lantai_pct"], 100, noop)
+
+        cv2.namedWindow(self.MAIN_WINDOW, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(self.MAIN_WINDOW, 640, 660)
+        cv2.createTrackbar("Biru H", self.MAIN_WINDOW, p["biru_h"], 179, noop)
+        cv2.createTrackbar("Biru lebar", self.MAIN_WINDOW, p["biru_lebar"], 40, noop)
+        cv2.createTrackbar("Biru S min", self.MAIN_WINDOW, p["biru_s_min"], 255, noop)
+        cv2.createTrackbar("Merah H", self.MAIN_WINDOW, p["merah_h"], 179, noop)
+        cv2.createTrackbar("Merah lebar", self.MAIN_WINDOW, p["merah_lebar"], 40, noop)
+        cv2.createTrackbar("Merah S min", self.MAIN_WINDOW, p["merah_s_min"], 255, noop)
+
+    def sync_from_trackbars(self) -> None:
+        if self.headless:
+            return
+        p = self.cfg.params
+        changed = False
+        mapping = [
+            (self.MASK_WINDOW, "Kuning H", "kuning_h", 0, 179),
+            (self.MASK_WINDOW, "Kuning lebar", "kuning_lebar", 2, 40),
+            (self.MASK_WINDOW, "Kuning S min", "kuning_s_min", 10, 255),
+            (self.MASK_WINDOW, "Kuning V min", "kuning_v_min", 20, 255),
+            (self.MASK_WINDOW, "lap min %", "lap_min_pct", 5, 100),
+            (self.MASK_WINDOW, "pita lantai %", "pita_lantai_pct", 10, 100),
+            (self.MAIN_WINDOW, "Biru H", "biru_h", 0, 179),
+            (self.MAIN_WINDOW, "Biru lebar", "biru_lebar", 2, 40),
+            (self.MAIN_WINDOW, "Biru S min", "biru_s_min", 10, 255),
+            (self.MAIN_WINDOW, "Merah H", "merah_h", 0, 179),
+            (self.MAIN_WINDOW, "Merah lebar", "merah_lebar", 2, 40),
+            (self.MAIN_WINDOW, "Merah S min", "merah_s_min", 10, 255),
+        ]
+        for win, tb_name, key, vmin, vmax in mapping:
+            try:
+                val = int(np.clip(cv2.getTrackbarPos(tb_name, win), vmin, vmax))
+                if p[key] != val:
+                    p[key] = val
+                    changed = True
+            except cv2.error:
+                pass
+        if changed:
+            self.cfg.save_config()
+
+    def sync_to_trackbars(self) -> None:
+        if self.headless:
+            return
+        p = self.cfg.params
+        try:
+            cv2.setTrackbarPos("Kuning H", self.MASK_WINDOW, p["kuning_h"])
+            cv2.setTrackbarPos("Kuning lebar", self.MASK_WINDOW, p["kuning_lebar"])
+            cv2.setTrackbarPos("Kuning S min", self.MASK_WINDOW, p["kuning_s_min"])
+            cv2.setTrackbarPos("Kuning V min", self.MASK_WINDOW, p["kuning_v_min"])
+            cv2.setTrackbarPos("lap min %", self.MASK_WINDOW, p["lap_min_pct"])
+            cv2.setTrackbarPos("pita lantai %", self.MASK_WINDOW, p["pita_lantai_pct"])
+            cv2.setTrackbarPos("Biru H", self.MAIN_WINDOW, p["biru_h"])
+            cv2.setTrackbarPos("Biru lebar", self.MAIN_WINDOW, p["biru_lebar"])
+            cv2.setTrackbarPos("Biru S min", self.MAIN_WINDOW, p["biru_s_min"])
+            cv2.setTrackbarPos("Merah H", self.MAIN_WINDOW, p["merah_h"])
+            cv2.setTrackbarPos("Merah lebar", self.MAIN_WINDOW, p["merah_lebar"])
+            cv2.setTrackbarPos("Merah S min", self.MAIN_WINDOW, p["merah_s_min"])
+        except cv2.error:
+            pass
+
+
+class ThreadedCameraStream:
+    """
+    Akuisisi Kamera Multithreading Anti-Freeze & Anti-Lag untuk Raspberry Pi 3.
+    Mengunci kamera pada Posisi Standar (Full Sensor FOV 100% - Tanpa Zoom In / Tanpa Zoom Out).
+    """
+
+    def __init__(self, width: int = FRAME_WIDTH, height: int = FRAME_HEIGHT,
+                 use_simulation: bool = False, camera_index: int = 0):
+        self.width = width
+        self.height = height
+        self.use_simulation = use_simulation
+        self.camera_index = camera_index
+        self.picam2 = None
+        self.cap = None
+        self.sim_step = 0
+
+        self._lock = threading.Lock()
+        self._latest_frame: Optional[np.ndarray] = None
+        self._frame_id = 0
+        self._last_frame_time = time.time()
+        self._stopped = False
+
+        self._init_hardware()
+        ok, first_frame = self._grab_raw_frame()
+        if ok:
+            self._latest_frame = first_frame
+            self._frame_id = 1
+
+        self._thread = threading.Thread(target=self._update_loop, daemon=True)
+        self._thread.start()
+
+    def _init_hardware(self) -> None:
+        if self.use_simulation:
+            return
+        if PICAMERA2_AVAILABLE:
+            try:
+                try:
+                    tuning = Picamera2.load_tuning_file("imx219_noir.json")
+                    self.picam2 = Picamera2(tuning=tuning)
+                    print("[KAMERA] Picamera2 aktif dengan tuning 'imx219_noir.json' (NoIR V2).")
+                except Exception:
+                    self.picam2 = Picamera2()
+                    print("[KAMERA] Picamera2 aktif.")
+
+                config = self.picam2.create_video_configuration(
+                    main={"size": (self.width, self.height), "format": "RGB888"},
+                    raw={"size": (1640, 1232)},
+                    buffer_count=2,
+                    queue=False
+                )
+                self.picam2.configure(config)
+                try:
+                    self.picam2.set_controls({
+                        "ScalerCrop": (0, 0, 3280, 2464),
+                        "FrameDurationLimits": (33333, 33333),
+                    })
+                except Exception:
+                    self.picam2.set_controls({"FrameDurationLimits": (33333, 33333)})
+                self.picam2.start()
+                time.sleep(0.3)
+                print("[KAMERA] Anti-Lag Thread Aktif (Full FOV Standar - Tanpa Zoom).")
+                return
+            except Exception as e:
+                print(f"[INFO] Inisialisasi Full-FOV Picamera2 fallback ({e})...")
+                self.picam2 = None
+
+        self.cap = cv2.VideoCapture(self.camera_index)
+        if self.cap.isOpened():
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            self.cap.set(cv2.CAP_PROP_FPS, 30)
+            self.cap.set(cv2.CAP_PROP_ZOOM, 0)
+        else:
+            self.use_simulation = True
+
+    def _grab_raw_frame(self) -> Tuple[bool, np.ndarray]:
+        if self.use_simulation:
+            return True, self._generate_simulation_frame()
+        if self.picam2 is not None:
+            try:
+                frame_bgr = self.picam2.capture_array("main")
+                return True, frame_bgr
+            except Exception:
+                return False, np.zeros((self.height, self.width, 3), dtype=np.uint8)
+        if self.cap is not None and self.cap.isOpened():
+            if self.cap.grab():
+                ret, frame = self.cap.retrieve()
+                if ret:
+                    return True, frame
+        return False, np.zeros((self.height, self.width, 3), dtype=np.uint8)
+
+    def _update_loop(self) -> None:
+        while not self._stopped:
+            ok, frame = self._grab_raw_frame()
+            now = time.time()
+            if ok and frame is not None:
+                with self._lock:
+                    self._latest_frame = frame
+                    self._frame_id += 1
+                    self._last_frame_time = now
+            else:
+                if not self.use_simulation and (now - self._last_frame_time) > 2.0:
+                    self._close_devices()
+                    time.sleep(0.2)
+                    self._init_hardware()
+                    self._last_frame_time = time.time()
+                time.sleep(0.01)
+            if self.use_simulation:
+                time.sleep(0.025)
+
+    def read_latest(self, swap_rb: bool = False) -> Tuple[bool, np.ndarray, int]:
+        with self._lock:
+            if self._latest_frame is None:
+                return False, np.zeros((self.height, self.width, 3), dtype=np.uint8), 0
+            frame = self._latest_frame.copy()
+            fid = self._frame_id
+        if swap_rb:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        return True, frame, fid
+
+    def _generate_simulation_frame(self) -> np.ndarray:
+        """
+        Mensimulasikan kondisi lapangan kuning dengan:
+        - 2 Kotak Ditumpuk di atas lapangan kuning (Kotak Biru ditumpuk di atas Kotak Merah)
+          -> Keduanya terbaca sebagai TARGET!
+        - 1 Kotak Merah di luar lapangan kuning -> Terbaca sebagai NON TARGET!
+        """
+        self.sim_step += 1
+        frame = np.full((self.height, self.width, 3), (95, 90, 85), dtype=np.uint8)
+        # Lantai lapangan kuning di bagian bawah (y=325..480)
+        cv2.rectangle(frame, (0, 325), (self.width, self.height), (112, 188, 192), -1)
+
+        offset = int(2 * math.sin(self.sim_step * 0.05))
+        # 1. Kotak Merah Bawah di atas lapangan kuning (TARGET)
+        cv2.rectangle(frame, (170 + offset, 250), (350 + offset, 415), (65, 32, 190), -1)
+        # 2. Kotak Biru Atas ditumpuk tepat di atas Kotak Merah (TARGET - Tumpuk)
+        cv2.rectangle(frame, (174 + offset, 92), (346 + offset, 248), (185, 42, 18), -1)
+        # 3. Kotak Merah di luar lapangan kuning (NON TARGET)
+        cv2.rectangle(frame, (465, 18), (585, 120), (65, 32, 190), -1)
+        return frame
+
+    def _close_devices(self) -> None:
+        if self.picam2 is not None:
+            try:
+                self.picam2.stop()
+                self.picam2.close()
+            except Exception:
+                pass
+            self.picam2 = None
+        if self.cap is not None:
+            try:
+                self.cap.release()
+            except Exception:
+                pass
+            self.cap = None
+
+    def release(self) -> None:
+        self._stopped = True
+        if self._thread.is_alive():
+            self._thread.join(timeout=1.0)
+        self._close_devices()
+
+
+_KERNEL_OPEN = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+_KERNEL_CLOSE = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
+_KERNEL_FIELD = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11))
+
+
+def _inrange_hue_with_wrap(
+    hsv_img: np.ndarray, h_center: int, h_width: int, s_min: int, v_min: int
+) -> np.ndarray:
+    h_low = h_center - h_width
+    h_high = h_center + h_width
+
+    if h_low < 0:
+        m1 = cv2.inRange(hsv_img, (0, s_min, v_min), (max(0, h_high), 255, 255))
+        m2 = cv2.inRange(hsv_img, (180 + h_low, s_min, v_min), (179, 255, 255))
+        return cv2.bitwise_or(m1, m2)
+    elif h_high > 179:
+        m1 = cv2.inRange(hsv_img, (min(179, h_low), s_min, v_min), (179, 255, 255))
+        m2 = cv2.inRange(hsv_img, (0, s_min, v_min), (h_high - 180, 255, 255))
+        return cv2.bitwise_or(m1, m2)
+    else:
+        return cv2.inRange(hsv_img, (h_low, s_min, v_min), (h_high, 255, 255))
+
+
+def segment_field_and_boxes(
+    frame_small_bgr: np.ndarray,
+    params: Dict[str, int]
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    blurred = cv2.GaussianBlur(frame_small_bgr, (5, 5), 0)
+    hsv = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
+
+    # 1. Segmentasi Lantai Lapangan Kuning
+    mask_kuning_raw = _inrange_hue_with_wrap(
+        hsv,
+        params["kuning_h"],
+        params["kuning_lebar"],
+        params["kuning_s_min"],
+        params["kuning_v_min"],
+    )
+    mask_kuning = cv2.morphologyEx(mask_kuning_raw, cv2.MORPH_CLOSE, _KERNEL_FIELD, iterations=1)
+    mask_kuning = cv2.morphologyEx(mask_kuning, cv2.MORPH_OPEN, _KERNEL_OPEN, iterations=1)
+
+    cnts_k, _ = cv2.findContours(mask_kuning, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    mask_kuning_clean = np.zeros_like(mask_kuning)
+    for ck in cnts_k:
+        if cv2.contourArea(ck) >= 150:
+            cv2.drawContours(mask_kuning_clean, [ck], -1, 255, -1)
+
+    # 2. Segmentasi Kotak Biru
+    mask_biru_raw = _inrange_hue_with_wrap(
+        hsv,
+        params["biru_h"],
+        params["biru_lebar"],
+        params["biru_s_min"],
+        params["biru_v_min"],
+    )
+    mask_biru_raw = cv2.bitwise_and(mask_biru_raw, cv2.bitwise_not(mask_kuning_clean))
+    mask_biru = cv2.morphologyEx(mask_biru_raw, cv2.MORPH_OPEN, _KERNEL_OPEN, iterations=1)
+    mask_biru = cv2.morphologyEx(mask_biru, cv2.MORPH_CLOSE, _KERNEL_CLOSE, iterations=1)
+
+    # 3. Segmentasi Kotak Merah
+    mask_merah_raw = _inrange_hue_with_wrap(
+        hsv,
+        params["merah_h"],
+        params["merah_lebar"],
+        params["merah_s_min"],
+        params["merah_v_min"],
+    )
+    mask_merah_raw = cv2.bitwise_and(mask_merah_raw, cv2.bitwise_not(mask_biru))
+    mask_merah_raw = cv2.bitwise_and(mask_merah_raw, cv2.bitwise_not(mask_kuning_clean))
+    mask_merah = cv2.morphologyEx(mask_merah_raw, cv2.MORPH_OPEN, _KERNEL_OPEN, iterations=1)
+    mask_merah = cv2.morphologyEx(mask_merah, cv2.MORPH_CLOSE, _KERNEL_CLOSE, iterations=1)
+
+    return mask_kuning_clean, mask_biru, mask_merah
+
+
+def evaluate_square_shape(
+    cnt: np.ndarray,
+    min_area: float
+) -> Tuple[bool, float, Optional[np.ndarray], Optional[np.ndarray]]:
+    area = cv2.contourArea(cnt)
+    if area < min_area:
+        return False, 0.0, None, None
+
+    hull = cv2.convexHull(cnt)
+    hull_area = max(cv2.contourArea(hull), 1.0)
+    solidity = area / hull_area
+    if solidity < MIN_SOLIDITY:
+        return False, 0.0, None, None
+
+    rot_rect = cv2.minAreaRect(hull)
+    (_, _), (rot_w, rot_h), _ = rot_rect
+    if rot_w < 6 or rot_h < 6:
+        return False, 0.0, None, None
+
+    rot_aspect = min(rot_w, rot_h) / max(rot_w, rot_h)
+    rot_area = max(float(rot_w * rot_h), 1.0)
+    rectangularity = min(hull_area / rot_area, 1.0)
+
+    if rot_aspect < MIN_SQUARE_ASPECT or rectangularity < MIN_RECTANGULARITY:
+        return False, 0.0, None, None
+
+    peri = cv2.arcLength(hull, True)
+    approx = cv2.approxPolyDP(hull, 0.04 * peri, True)
+    if not (4 <= len(approx) <= 8):
+        return False, 0.0, None, None
+
+    rot_box_pts = cv2.boxPoints(rot_rect)
+    rect_score = np.clip((rectangularity - 0.52) / 0.40, 0.0, 1.0)
+    aspect_score = np.clip((rot_aspect - 0.32) / 0.55, 0.0, 1.0)
+    solidity_score = np.clip((solidity - 0.55) / 0.38, 0.0, 1.0)
+
+    shape_score = 0.45 * rect_score + 0.30 * aspect_score + 0.25 * solidity_score
+    return True, float(np.clip(shape_score, 0.0, 1.0)), approx, rot_box_pts
+
+
+def compute_yellow_floor_contact_pct(
+    mask_kuning_full: np.ndarray,
+    bbox: Tuple[int, int, int, int],
+    pita_lantai_pct: int
+) -> float:
+    h_img, w_img = mask_kuning_full.shape[:2]
+    x, y, w, h = bbox
+    ratio = max(0.10, float(pita_lantai_pct) / 100.0)
+    band_h = max(12, int(round(h * ratio)))
+
+    by1 = min(h_img - 4, max(0, y + h - 4))
+    by2 = min(h_img, y + h + band_h)
+    bx1 = max(0, x)
+    bx2 = min(w_img, x + w)
+
+    bottom_strip = mask_kuning_full[by1:by2, bx1:bx2]
+    bottom_pct = (
+        float(np.count_nonzero(bottom_strip)) / float(max(bottom_strip.size, 1)) * 100.0
+        if bottom_strip.size > 0
+        else 0.0
+    )
+
+    sy1 = max(0, y + int(0.72 * h))
+    sy2 = min(h_img, y + h + band_h // 2)
+    side_w = max(10, int(0.18 * w))
+    lx1, lx2 = max(0, x - side_w), max(0, x)
+    rx1, rx2 = min(w_img, x + w), min(w_img, x + w + side_w)
+
+    side_pixels = 0
+    side_total = 0
+    if lx2 > lx1 and sy2 > sy1:
+        l_patch = mask_kuning_full[sy1:sy2, lx1:lx2]
+        side_pixels += np.count_nonzero(l_patch)
+        side_total += l_patch.size
+    if rx2 > rx1 and sy2 > sy1:
+        r_patch = mask_kuning_full[sy1:sy2, rx1:rx2]
+        side_pixels += np.count_nonzero(r_patch)
+        side_total += r_patch.size
+
+    side_pct = (float(side_pixels) / float(side_total) * 100.0) if side_total > 0 else 0.0
+
+    if (y + h) >= (h_img - 12):
+        return float(np.clip(max(bottom_pct, side_pct), 0.0, 100.0))
+    return float(np.clip(bottom_pct, 0.0, 100.0))
+
+
+def _resolve_stacked_targets_yellow_field(
+    objects: List[DetectedObject],
+    combined_box_mask_small: np.ndarray,
+    stats: DetectionStats
+) -> None:
+    """
+    VERIFIKASI FISIK 5-LAPIS UNTUK 2 KOTAK BERTUMPUK DI ATAS LAPANGAN KUNING (Versi v22):
+    Jika sebuah kotak berada di atas kotak dasar yang sudah terverifikasi berada
+    DI DALAM lapangan kuning (`lower.is_inside_field == True` dan `not lower.is_stacked`),
+    maka kotak atas tersebut disahkan sebagai `TARGET (Tumpuk)` HANYA JIKA memenuhi
+    5 syarat fisik tumpukan sejati:
+      1. Pusat vertikal kotak atas berada jelas di atas kotak bawah (`ucy < lcy - 0.45 * lh`).
+      2. Sumbu tengah horizontal sejajar (`|ucx - lcx| <= 0.32 * max(uw, lw)`) dan
+         tumpang-tindih horizontal minimal `overlap_ratio >= 0.65`.
+      3. Celah kontak vertikal rapat (`-14 px <= ly - u_bot <= max(20 px, 0.22 * lh)`),
+         sehingga kotak yang dipegang/diletakkan di belakang kotak depan (di mana
+         `u_bot` turun melewati `ly` seperti pada Video 00:27 `ly - u_bot = -39 px`)
+         ditolak secara otomatis!
+      4. Rasio lebar & tinggi perspektif 3D konsisten (`0.75 <= uw/lw <= 1.26` dan
+         `0.60 <= uh/lh <= 1.35`, atau mode ketat Skyblock di atas Box Besar).
+      5. Bebas celah latar di perbatasan kedua kotak (`seam_fill >= 0.45`).
+    """
+    if len(objects) < 2:
+        return
+
+    base_targets = [o for o in objects if o.is_inside_field and not o.is_stacked]
+    if not base_targets:
+        return
+
+    for upper in objects:
+        if upper.is_inside_field:
+            continue
+
+        ux, uy, uw, uh = upper.bbox
+        ucx, ucy = upper.center_px
+        u_bot = uy + uh
+
+        for lower in base_targets:
+            if lower is upper:
+                continue
+            lx, ly, lw, lh = lower.bbox
+            lcx, lcy = lower.center_px
+
+            # 1. Posisi vertikal harus berada di atas kotak dasar
+            if ucy >= lcy - int(0.45 * lh):
+                continue
+
+            # 2. Kesejajaran sumbu tengah & tumpang-tindih horizontal ketat
+            inter_x1 = max(ux, lx)
+            inter_x2 = min(ux + uw, lx + lw)
+            horiz_overlap = max(0, inter_x2 - inter_x1)
+            overlap_ratio = float(horiz_overlap) / float(max(min(uw, lw), 1))
+            center_offset = abs(ucx - lcx)
+
+            if overlap_ratio < 0.65 or center_offset > 0.32 * float(max(uw, lw)):
+                continue
+
+            # 3. Celah kontak vertikal rapat (menolak objek di belakang kotak depan seperti Video 00:27)
+            vert_gap = float(ly - u_bot)
+            max_contact_gap = max(20.0, 0.22 * float(lh))
+            if not (-14.0 <= vert_gap <= max_contact_gap):
+                continue
+
+            # 4. Konsistensi skala perspektif 3D
+            width_ratio = float(uw) / float(max(lw, 1))
+            height_ratio = float(uh) / float(max(lh, 1))
+            upper_aspect = float(uh) / float(max(uw, 1))
+
+            same_size_stack = (0.75 <= width_ratio <= 1.26) and (0.60 <= height_ratio <= 1.35)
+            skyblock_on_large = (
+                (0.54 <= width_ratio < 0.75)
+                and (0.50 <= height_ratio <= 0.85)
+                and (-6.0 <= vert_gap <= 8.0)
+                and (center_offset <= 0.18 * float(lw))
+            )
+            if not (same_size_stack or skyblock_on_large):
+                continue
+
+            if upper_aspect < 0.58:
+                continue
+
+            # 5. Uji bebas celah latar di perbatasan antar-kotak
+            if vert_gap >= 5.0:
+                sx1 = max(0, int((inter_x1 + 6) * PROC_SCALE))
+                sx2 = min(combined_box_mask_small.shape[1], int((inter_x2 - 6) * PROC_SCALE))
+                sy1 = max(0, int((u_bot - 2) * PROC_SCALE))
+                sy2 = min(combined_box_mask_small.shape[0], int((ly + 2) * PROC_SCALE))
+                if sx2 > sx1 + 4 and sy2 > sy1 + 1:
+                    seam_patch = combined_box_mask_small[sy1:sy2, sx1:sx2]
+                    seam_fill = float(cv2.countNonZero(seam_patch)) / float(seam_patch.size)
+                    if seam_fill < 0.45:
+                        continue
+
+            # Lolos ke-5 syarat fisik tumpukan di atas lapangan kuning!
+            upper.is_inside_field = True
+            upper.is_stacked = True
+            upper.label_status = "TARGET"
+            upper.field_contact_pct = lower.field_contact_pct
+            upper.confidence_desc = f"Yakin Target: {upper.confidence_pct:.1f}% (Tumpuk)"
+
+            if upper.color_name == "MERAH":
+                stats.merah_luar = max(0, stats.merah_luar - 1)
+                stats.merah_target += 1
+            else:
+                stats.biru_luar = max(0, stats.biru_luar - 1)
+                stats.biru_target += 1
+            break
+
+
+def detect_objects_on_yellow_field(
+    frame_bgr: np.ndarray,
+    cfg: YellowFieldConfigManager
+) -> Tuple[List[DetectedObject], np.ndarray, DetectionStats]:
+    h_full, w_full = frame_bgr.shape[:2]
+    if PROC_SCALE != 1.0:
+        small_w = int(w_full * PROC_SCALE)
+        small_h = int(h_full * PROC_SCALE)
+        frame_small = cv2.resize(frame_bgr, (small_w, small_h), interpolation=cv2.INTER_LINEAR)
+    else:
+        frame_small = frame_bgr
+
+    inv_scale = 1.0 / PROC_SCALE
+    min_area_scaled = float(BASE_MIN_CONTOUR_AREA * (PROC_SCALE ** 2))
+    params = cfg.params
+
+    mask_kuning_small, mask_biru_small, mask_merah_small = segment_field_and_boxes(
+        frame_small, params
+    )
+    combined_box_mask_small = cv2.bitwise_or(mask_biru_small, mask_merah_small)
+    mask_kuning_full = cv2.resize(
+        mask_kuning_small, (w_full, h_full), interpolation=cv2.INTER_NEAREST
+    )
+
+    stats = DetectionStats()
+    stats.kuning_frame_pct = round(
+        float(np.count_nonzero(mask_kuning_small)) / float(mask_kuning_small.size) * 100.0, 1
+    )
+
+    detected_list: List[DetectedObject] = []
+    obj_counter = 1
+    lap_min_pct = float(params["lap_min_pct"])
+    pita_lantai_pct = int(params["pita_lantai_pct"])
+
+    for color_name, color_mask in [("BIRU", mask_biru_small), ("MERAH", mask_merah_small)]:
+        contours, _ = cv2.findContours(color_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        for cnt in contours:
+            area_s = cv2.contourArea(cnt)
+            if area_s < min_area_scaled:
+                continue
+
+            if color_name == "MERAH":
+                stats.merah_warna += 1
+            else:
+                stats.biru_warna += 1
+
+            is_sq, shape_score, approx_small, rot_box_small = evaluate_square_shape(
+                cnt, min_area_scaled
+            )
+            if not is_sq or approx_small is None or rot_box_small is None:
+                continue
+
+            hull_s = cv2.convexHull(cnt)
+            x_s, y_s, w_s, h_s = cv2.boundingRect(hull_s)
+            sub_color = color_mask[y_s:y_s + h_s, x_s:x_s + w_s]
+            sub_cnt_mask = np.zeros((h_s, w_s), dtype=np.uint8)
+            cv2.drawContours(sub_cnt_mask, [hull_s - [x_s, y_s]], -1, 255, -1)
+            cnt_px = max(cv2.countNonZero(sub_cnt_mask), 1)
+            match_px = cv2.countNonZero(cv2.bitwise_and(sub_color, sub_cnt_mask))
+            color_purity = min(float(match_px) / float(cnt_px), 1.0)
+
+            approx_full = np.round(approx_small * inv_scale).astype(np.int32)
+            rot_box_full = np.round(rot_box_small * inv_scale).astype(np.int32)
+            x, y, w, h = cv2.boundingRect(approx_full)
+
+            if min(w, h) < 48 or (w > int(2.15 * h)):
+                continue
+
+            base_contact_pct = compute_yellow_floor_contact_pct(
+                mask_kuning_full, (x, y, w, h), pita_lantai_pct
+            )
+            base_is_inside = base_contact_pct >= lap_min_pct
+
+            # Dukungan 2 kotak sewarna yang ditumpuk vertikal di atas lapangan kuning
+            is_valid_same_color_stack = False
+            if h >= int(1.45 * w) and w >= 60 and h >= 140 and base_is_inside:
+                ys1 = max(0, int(y * PROC_SCALE))
+                ys_mid = int((y + h // 2) * PROC_SCALE)
+                ys2 = min(color_mask.shape[0], int((y + h) * PROC_SCALE))
+                xs1 = max(0, int(x * PROC_SCALE))
+                xs2 = min(color_mask.shape[1], int((x + w) * PROC_SCALE))
+                if ys_mid > ys1 + 4 and ys2 > ys_mid + 4 and xs2 > xs1 + 6:
+                    top_half_w = float(np.median(np.count_nonzero(color_mask[ys1:ys_mid, xs1:xs2], axis=1)))
+                    bot_half_w = float(np.median(np.count_nonzero(color_mask[ys_mid:ys2, xs1:xs2], axis=1)))
+                    if bot_half_w > 0 and (0.76 <= (top_half_w / bot_half_w) <= 1.25):
+                        is_valid_same_color_stack = True
+
+            if is_valid_same_color_stack:
+                mid_y = y + h // 2
+                boxes_to_add = [
+                    (x, mid_y, w, y + h - mid_y, False, base_is_inside, base_contact_pct),
+                    (x, y, w, mid_y - y, True, base_is_inside, base_contact_pct),
+                ]
+            else:
+                boxes_to_add = [(x, y, w, h, False, base_is_inside, base_contact_pct)]
+
+            for bx, by, bw, bh, is_split_upper, is_inside, contact_pct in boxes_to_add:
+                if color_name == "MERAH":
+                    stats.merah_bentuk += 1
+                else:
+                    stats.biru_bentuk += 1
+
+                cx = bx + bw // 2
+                cy = by + bh // 2
+                ground_y = int(by + bh - 2)
+
+                if is_inside:
+                    if color_name == "MERAH":
+                        stats.merah_target += 1
+                    else:
+                        stats.biru_target += 1
+                    field_conf = np.clip(
+                        0.80 + 0.20 * ((contact_pct - lap_min_pct) / max(100.0 - lap_min_pct, 1.0)), 0.80, 1.0
+                    )
+                else:
+                    if color_name == "MERAH":
+                        stats.merah_luar += 1
+                    else:
+                        stats.biru_luar += 1
+                    field_conf = np.clip(
+                        0.80 + 0.20 * ((lap_min_pct - contact_pct) / max(lap_min_pct, 1.0)), 0.75, 1.0
+                    )
+
+                total_conf = (0.42 * shape_score + 0.35 * color_purity + 0.23 * field_conf) * 100.0
+                confidence_pct = round(float(np.clip(total_conf, 60.0, 99.9)), 1)
+
+                if is_inside:
+                    label_status = "TARGET"
+                    stack_suffix = " (Tumpuk)" if is_split_upper else ""
+                    confidence_desc = f"Yakin Target: {confidence_pct:.1f}%{stack_suffix}"
+                else:
+                    label_status = "NON TARGET"
+                    confidence_desc = f"Yakin Non Target: {confidence_pct:.1f}%"
+
+                sub_rot_pts = np.array([
+                    [bx, by + bh],
+                    [bx, by],
+                    [bx + bw, by],
+                    [bx + bw, by + bh],
+                ], dtype=np.int32) if len(boxes_to_add) > 1 else rot_box_full
+
+                detected_list.append(
+                    DetectedObject(
+                        obj_id=obj_counter,
+                        color_name=color_name,
+                        is_inside_field=is_inside,
+                        is_stacked=is_split_upper,
+                        label_status=label_status,
+                        field_contact_pct=round(contact_pct, 1),
+                        confidence_pct=confidence_pct,
+                        confidence_desc=confidence_desc,
+                        shape_score_pct=round(shape_score * 100.0, 1),
+                        color_score_pct=round(color_purity * 100.0, 1),
+                        bbox=(bx, by, bw, bh),
+                        rot_box_pts=sub_rot_pts,
+                        center_px=(cx, cy),
+                        ground_px=(cx, ground_y),
+                        approx_pts=approx_full,
+                    )
+                )
+                obj_counter += 1
+
+    # Evaluasi tumpukan 2 kotak beda warna di atas lapangan kuning
+    _resolve_stacked_targets_yellow_field(detected_list, combined_box_mask_small, stats)
+
+    detected_list.sort(key=lambda o: (not o.is_inside_field, o.bbox[0], o.bbox[1]))
+    for idx, o in enumerate(detected_list, start=1):
+        o.obj_id = idx
+
+    # Pada Jendela Masking "Pengaturan lapangan", baik kotak TARGET dasar maupun
+    # kotak TARGET yang ditumpuk di atasnya digambar putih (255) menyatu dengan lantai lapangan
+    combined_field_mask = mask_kuning_full.copy()
+    for o in detected_list:
+        if o.is_inside_field:
+            ox, oy, ow, oh = o.bbox
+            cv2.rectangle(combined_field_mask, (ox, oy), (ox + ow, oy + oh), 255, -1)
+
+    return detected_list, combined_field_mask, stats
+
+
+def build_pengaturan_lapangan_mask_view(combined_field_mask: np.ndarray) -> np.ndarray:
+    mask_bgr = cv2.cvtColor(combined_field_mask, cv2.COLOR_GRAY2BGR)
+    header_h = 34
+    canvas = np.zeros((mask_bgr.shape[0] + header_h, mask_bgr.shape[1], 3), dtype=np.uint8)
+    canvas[header_h:, :] = mask_bgr
+    cv2.putText(
+        canvas,
+        "putih = lantai lapangan + kotak yang ada di dalamnya",
+        (10, 22),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.52,
+        (220, 220, 220),
+        1,
+        cv2.LINE_AA,
+    )
+    return canvas
+
+
+def draw_main_camera_hud(
+    frame: np.ndarray,
+    objects: List[DetectedObject],
+    stats: DetectionStats,
+    fps: float,
+    clean_top_left_overlay: bool = False
+) -> np.ndarray:
+    canvas = frame.copy()
+    h_f, w_f = canvas.shape[:2]
+
+    placed_labels = []
+    for obj in objects:
+        x, y, w, h = obj.bbox
+        if obj.is_inside_field:
+            box_color = (255, 120, 0) if obj.color_name == "BIRU" else (0, 0, 255)
+            badge_color = (0, 230, 0)
+            cv2.rectangle(canvas, (x, y), (x + w, y + h), box_color, 3)
+
+            stack_tag = " - TUMPUK" if obj.is_stacked else ""
+            title_txt = f"BOX {obj.color_name} [TARGET{stack_tag}]"
+            conf_txt = f"{obj.confidence_desc} | Lap:{obj.field_contact_pct:.0f}%"
+            detail_txt = f"Bentuk:{obj.shape_score_pct:.0f}% Warna:{obj.color_score_pct:.0f}%"
+
+            ly = max(y - 42, 128) if not obj.is_stacked else max(y + 18, 128)
+            lx = min(max(x, 6), w_f - 305)
+            for (px_l, py_l) in placed_labels:
+                if abs(lx - px_l) < 220 and abs(ly - py_l) < 48:
+                    ly = min(py_l + 52, h_f - 40)
+            placed_labels.append((lx, ly))
+
+            cv2.rectangle(canvas, (lx, ly - 16), (lx + 300, ly + 30), (18, 18, 18), -1)
+            cv2.rectangle(canvas, (lx, ly - 16), (lx + 300, ly + 30), box_color, 2)
+            cv2.putText(canvas, title_txt, (lx + 6, ly - 1), cv2.FONT_HERSHEY_SIMPLEX, 0.46, box_color, 2, cv2.LINE_AA)
+            cv2.putText(canvas, conf_txt, (lx + 6, ly + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.37, badge_color, 1, cv2.LINE_AA)
+            cv2.putText(canvas, detail_txt, (lx + 6, ly + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (220, 220, 220), 1, cv2.LINE_AA)
+        else:
+            out_color = (0, 190, 255)
+            cv2.rectangle(canvas, (x, y), (x + w, y + h), out_color, 2)
+
+            cname_low = obj.color_name.lower()
+            line1 = f"{cname_low}: luar lapangan ({obj.field_contact_pct:.0f}%) [NON TARGET]"
+            line2 = f"{obj.confidence_desc} | Bentuk:{obj.shape_score_pct:.0f}% Warna:{obj.color_score_pct:.0f}%"
+
+            ly = max(y + 18, 22) if y < 40 else max(y - 22, 22)
+            lx = min(max(x, 6), w_f - 335)
+            cv2.rectangle(canvas, (lx, ly - 15), (lx + 330, ly + 18), (18, 18, 18), -1)
+            cv2.rectangle(canvas, (lx, ly - 15), (lx + 330, ly + 18), out_color, 1)
+            cv2.putText(canvas, line1, (lx + 5, ly - 1), cv2.FONT_HERSHEY_SIMPLEX, 0.40, out_color, 1, cv2.LINE_AA)
+            cv2.putText(canvas, line2, (lx + 5, ly + 13), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 255), 1, cv2.LINE_AA)
+
+    cx, cy = w_f // 2, h_f // 2 + 10
+    box_half = 42
+    cv2.rectangle(canvas, (cx - box_half, cy - box_half), (cx + box_half, cy + box_half), (235, 235, 235), 1)
+    cv2.putText(
+        canvas,
+        "kalibrasi: 1=biru 2=merah 3=kuning",
+        (cx - 115, cy + box_half + 18),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.42,
+        (240, 240, 240),
+        1,
+        cv2.LINE_AA,
+    )
+
+    has_red_target = any(o.is_inside_field and o.color_name == "MERAH" for o in objects)
+    has_blue_target = any(o.is_inside_field and o.color_name == "BIRU" for o in objects)
+    jml_target = sum(1 for o in objects if o.is_inside_field)
+    jml_luar = sum(1 for o in objects if not o.is_inside_field)
+
+    if has_red_target and has_blue_target:
+        pos_str = "POSITIF: BOX MERAH + BOX BIRU"
+        pos_col = (0, 255, 0)
+    elif has_blue_target:
+        pos_str = "POSITIF: BOX BIRU"
+        pos_col = (0, 255, 0)
+    elif has_red_target:
+        pos_str = "POSITIF: BOX MERAH"
+        pos_col = (0, 255, 0)
+    else:
+        pos_str = "NON TARGET (DI LUAR LAPANGAN)"
+        pos_col = (0, 190, 255)
+
+    overlay = canvas.copy()
+    cv2.rectangle(overlay, (4, 4), (435, 122), (15, 15, 15), -1)
+    alpha = 0.82 if clean_top_left_overlay else 0.55
+    cv2.addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0, canvas)
+
+    cv2.putText(canvas, pos_str, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.68, pos_col, 2, cv2.LINE_AA)
+    cv2.putText(
+        canvas,
+        f"FPS {fps:.1f} | anti-lag on | lapangan on | TARGET:{jml_target} LUAR:{jml_luar}",
+        (10, 48),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.44,
+        (230, 215, 60),
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        canvas,
+        f"merah: warna {stats.merah_warna} | bentuk {stats.merah_bentuk} | target {stats.merah_target} | luar {stats.merah_luar}",
+        (10, 70),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.44,
+        (30, 40, 255),
+        2,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        canvas,
+        f"biru: warna {stats.biru_warna} | bentuk {stats.biru_bentuk} | target {stats.biru_target} | luar {stats.biru_luar}",
+        (10, 92),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.44,
+        (255, 120, 0),
+        2,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        canvas,
+        f"lapangan: kuning {stats.kuning_frame_pct:.0f}% frame",
+        (10, 114),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.46,
+        (0, 255, 255),
+        2,
+        cv2.LINE_AA,
+    )
+
+    return canvas
+
+
+def print_console_report(objects: List[DetectedObject], fps: float) -> None:
+    targets = [
+        f"BOX {o.color_name}{' (Tumpuk)' if o.is_stacked else ''} ({o.confidence_desc})"
+        for o in objects if o.is_inside_field
+    ]
+    non_targets = [f"BOX {o.color_name} Luar ({o.confidence_desc})" for o in objects if not o.is_inside_field]
+    pos_txt = " + ".join([f"BOX {o.color_name}" for o in objects if o.is_inside_field]) or "TIDAK ADA TARGET"
+    extra_luar = f" | NON TARGET: {', '.join(non_targets)}" if non_targets else ""
+    det_conf = ", ".join(targets) if targets else "-"
+    print(f"POSITIF: {pos_txt:<22} | FPS {fps:4.1f} | anti-lag on | lapangan on | TARGET: {det_conf}{extra_luar}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Deteksi Merah/Biru + 2 Kotak Bertumpuk di Lapangan Kuning (Versi v22)"
+    )
+    parser.add_argument("--simulasi", action="store_true", help="Jalankan mode simulasi")
+    parser.add_argument("--headless", action="store_true", help="Jalankan tanpa GUI")
+    parser.add_argument("--swap-rb", action="store_true", help="Balik kanal warna Merah dan Biru jika diperlukan")
+    parser.add_argument("--self-test", action="store_true", help="Jalankan pengujian otomatis")
+    args = parser.parse_args()
+
+    cfg = YellowFieldConfigManager(CONFIG_FILENAME)
+    if args.swap_rb:
+        cfg.swap_rb = True
+
+    camera = ThreadedCameraStream(FRAME_WIDTH, FRAME_HEIGHT, use_simulation=args.simulasi or args.self_test)
+    ui = DualWindowUIController(cfg, headless=args.headless or args.self_test)
+
+    if args.self_test:
+        ok, frame, _ = camera.read_latest(swap_rb=cfg.swap_rb)
+        assert ok
+        objs, mask_view_raw, st = detect_objects_on_yellow_field(frame, cfg)
+        print_console_report(objs, 15.8)
+        targets = [o for o in objs if o.is_inside_field]
+        non_targets = [o for o in objs if not o.is_inside_field]
+        assert len(targets) == 2 and any(o.is_stacked for o in targets), (
+            f"Expected 2 stacked targets inside yellow field, got {targets}"
+        )
+        assert len(non_targets) == 1, f"Expected 1 non-target outside yellow field, got {len(non_targets)}"
+        print(
+            "[SELF-TEST v22] SUKSES: 2 Kotak Bertumpuk di atas lapangan kuning keduanya "
+            "terbaca sebagai TARGET + Putih pada Masking Window!"
+        )
+        camera.release()
+        return
+
+    prev_time = time.perf_counter()
+    fps_ema = 15.5
+    last_log_time = 0.0
+    last_processed_id = -1
+    objects: List[DetectedObject] = []
+    combined_mask = np.zeros((FRAME_HEIGHT, FRAME_WIDTH), dtype=np.uint8)
+    stats = DetectionStats()
+
+    try:
+        while True:
+            ret, frame, frame_id = camera.read_latest(swap_rb=cfg.swap_rb)
+            if not ret:
+                time.sleep(0.005)
+                continue
+
+            if frame_id != last_processed_id:
+                ui.sync_from_trackbars()
+                objects, combined_mask, stats = detect_objects_on_yellow_field(frame, cfg)
+                last_processed_id = frame_id
+                now = time.perf_counter()
+                fps_ema = 0.85 * fps_ema + 0.15 * (1.0 / max(now - prev_time, 1e-6))
+                prev_time = now
+                if now - last_log_time >= 0.5:
+                    print_console_report(objects, fps_ema)
+                    last_log_time = now
+
+            if not args.headless:
+                vis_main = draw_main_camera_hud(frame, objects, stats, fps_ema)
+                vis_mask = build_pengaturan_lapangan_mask_view(combined_mask)
+
+                cv2.imshow(ui.MAIN_WINDOW, vis_main)
+                cv2.imshow(ui.MASK_WINDOW, vis_mask)
+
+                key = cv2.waitKey(1) & 0xFF
+                if key == ord("q") or key == 27:
+                    break
+                elif key == ord("1"):
+                    cfg.calibrate_from_center_roi(frame, "biru")
+                    ui.sync_to_trackbars()
+                elif key == ord("2"):
+                    cfg.calibrate_from_center_roi(frame, "merah")
+                    ui.sync_to_trackbars()
+                elif key == ord("3"):
+                    cfg.calibrate_from_center_roi(frame, "kuning")
+                    ui.sync_to_trackbars()
+                elif key == ord("r"):
+                    cfg.reset_default()
+                    ui.sync_to_trackbars()
+                elif key == ord("b"):
+                    cfg.swap_rb = not cfg.swap_rb
+                    cfg.save_config()
+                elif key == ord("s"):
+                    cfg.save_config()
+                    print("[SIMPAN] Parameter HSV Lapangan Kuning, Biru, dan Merah disimpan!")
+            else:
+                time.sleep(0.01)
+    except KeyboardInterrupt:
+        print("\n[INFO] Program dihentikan oleh pengguna.")
+    finally:
+        cfg.save_config()
+        camera.release()
+        cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

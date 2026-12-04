@@ -1,0 +1,1160 @@
+{
+ "frames": [
+  {
+   "image": "sim_frame_00.png",
+   "stabilizer_off": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   },
+   "stabilizer_on": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   }
+  },
+  {
+   "image": "sim_frame_01.png",
+   "stabilizer_off": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   },
+   "stabilizer_on": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   }
+  },
+  {
+   "image": "sim_frame_02.png",
+   "stabilizer_off": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   },
+   "stabilizer_on": {
+    "objects": [
+     {
+      "bbox": [
+       250,
+       86,
+       105,
+       105
+      ],
+      "center_px": [
+       302,
+       138
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.9,
+      "confidence_desc": "Yakin Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       189
+      ],
+      "is_inside_field": true,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 5,
+      "pickup_order": 1,
+      "priority_id": 1,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 5
+     },
+     {
+      "bbox": [
+       252,
+       200,
+       101,
+       109
+      ],
+      "center_px": [
+       302,
+       254
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       302,
+       307
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 1,
+      "pickup_order": 2,
+      "priority_id": 2,
+      "row_distance_rank": 1,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.91,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 1
+     },
+     {
+      "bbox": [
+       150,
+       198,
+       77,
+       85
+      ],
+      "center_px": [
+       188,
+       240
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.7,
+      "confidence_desc": "Yakin Target: 99.6%",
+      "confidence_pct": 99.6,
+      "field_contact_pct": 100.0,
+      "ground_px": [
+       188,
+       281
+      ],
+      "is_inside_field": true,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "TARGET",
+      "obj_id": 2,
+      "pickup_order": 3,
+      "priority_id": 3,
+      "row_distance_rank": 2,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.8,
+      "stack_role": "BARIS TUNGGAL",
+      "tower_desc": "",
+      "track_id": 2
+     },
+     {
+      "bbox": [
+       480,
+       124,
+       101,
+       99
+      ],
+      "center_px": [
+       530,
+       173
+      ],
+      "color_name": "BIRU",
+      "color_score_pct": 99.8,
+      "confidence_desc": "Yakin Non Target: 99.5% (Tumpuk)",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       221
+      ],
+      "is_inside_field": false,
+      "is_stacked": true,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 3,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.79,
+      "stack_role": "ATAS TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 3
+     },
+     {
+      "bbox": [
+       474,
+       226,
+       113,
+       103
+      ],
+      "center_px": [
+       530,
+       277
+      ],
+      "color_name": "MERAH",
+      "color_score_pct": 99.2,
+      "confidence_desc": "Yakin Non Target: 99.5%",
+      "confidence_pct": 99.5,
+      "field_contact_pct": 0.0,
+      "ground_px": [
+       530,
+       327
+      ],
+      "is_inside_field": false,
+      "is_stacked": false,
+      "is_tower": false,
+      "label_status": "NON TARGET",
+      "obj_id": 4,
+      "pickup_order": 0,
+      "priority_id": 0,
+      "row_distance_rank": 0,
+      "shape_score_pct": 100.0,
+      "size_ratio_to_std": 0.85,
+      "stack_role": "BAWAH TUMPUKAN",
+      "tower_desc": "",
+      "track_id": 4
+     }
+    ],
+    "stats": {
+     "biru_bentuk": 3,
+     "biru_luar": 1,
+     "biru_target": 2,
+     "biru_warna": 3,
+     "kuning_frame_pct": 4.9,
+     "merah_bentuk": 2,
+     "merah_luar": 1,
+     "merah_target": 1,
+     "merah_warna": 2,
+     "skyblock_bentuk": 0,
+     "skyblock_luar": 0,
+     "skyblock_target": 0,
+     "skyblock_warna": 0,
+     "tower_luar": 0,
+     "tower_target": 0
+    }
+   }
+  }
+ ],
+ "reference": "selection_object_field27.py"
+}

@@ -1,0 +1,52 @@
+# Parameter node vision_swerve_node (dibuat dari declare_parameter di ros_node.py).
+# Nilai kalibrasi (focal_length_px, roi_points, field_*) BUKAN angka siap pakai:
+# lihat docs/CALIBRATION.md sebelum menjalankan di robot.
+vision_swerve_node:
+  ros__parameters:
+    config_path: ""
+    camera_index: 0
+    frame_width: 640
+    frame_height: 480
+    use_simulation: false
+    reconnect_after_s: 2.0
+    camera_mode: "noir"
+    swap_rb: false
+    use_temporal_stabilizer: true
+    require_yellow_field: true
+    enable_distance: false
+    focal_length_px: 0.0
+    dist_scale_pct: 100.0
+    front_edge_offset_cm: 0.0
+    krai_mode_idx: 0
+    big_box_cm: 35.0
+    small_box_cm: 20.0
+    enable_field_projection: false
+    field_width_m: 0.0
+    field_length_m: 0.0
+    roi_points: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    mount_x_m: 0.0
+    mount_y_m: 0.0
+    mount_yaw_rad: 0.0
+    process_rate_hz: 0.0
+    publish_rate_hz: 10.0
+    image_rate_hz: 10.0
+    status_rate_hz: 1.0
+    image_topic: "camera/image_raw"
+    camera_info_topic: "camera/camera_info"
+    detections_topic: "vision/detections"
+    target_point_topic: "vision/target_point"
+    target_pose_topic: "vision/target_pose"
+    target_distance_topic: "vision/target_distance"
+    status_topic: "vision/status"
+    camera_frame_id: "camera"
+    field_frame_id: "vision_field"
+    robot_frame_id: "base_link"
+    publish_image: true
+    publish_target_pose: false
+    fx: 0.0
+    fy: 0.0
+    cx: 0.0
+    cy: 0.0
+    distortion_model: "plumb_bob"
+    dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+    use_sim_time: false

@@ -1,0 +1,46 @@
+{
+  "version": "v53_noir_full_red_box_top_glare_and_predawn_fix",
+  "swap_rb": false,
+  "params": {
+    "kuning_h": 31,
+    "kuning_lebar": 16,
+    "kuning_s_min": 40,
+    "kuning_v_min": 85,
+    "lap_min_pct": 30,
+    "pita_lantai_pct": 30,
+    "biru_h": 110,
+    "biru_lebar": 20,
+    "biru_s_min": 60,
+    "biru_v_min": 40,
+    "merah_h": 152,
+    "merah_lebar": 28,
+    "merah_s_min": 45,
+    "merah_v_min": 34
+  },
+  "field_polygon": [
+    [
+      98,
+      314
+    ],
+    [
+      128,
+      258
+    ],
+    [
+      160,
+      248
+    ],
+    [
+      455,
+      250
+    ],
+    [
+      492,
+      282
+    ],
+    [
+      502,
+      314
+    ]
+  ]
+}

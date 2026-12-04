@@ -1,0 +1,5 @@
+# Dependensi Python untuk mode mandiri (tanpa ROS 2).
+# Untuk ROS 2: pasang python3-numpy dan python3-opencv lewat apt/rosdep (lihat package.xml),
+# bukan lewat pip, agar tidak ada dua salinan OpenCV.
+numpy>=1.24
+opencv-python>=4.8
